@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
@@ -220,3 +220,48 @@ def test_task_invalid_dates_and_values_return_422(client: TestClient) -> None:
         "/api/tasks/1",
         json={"description": None},
     ).status_code == 422
+
+def test_task_due_date_validation(client: TestClient) -> None:
+    society_id, _ = create_member(
+        client,
+        society_name="Due Date Society",
+        email="due-date@example.com",
+    )
+
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    tomorrow = today + timedelta(days=1)
+
+    payload = task_payload(
+        society_id,
+        due_date=tomorrow.isoformat(),
+    )
+
+    # Reject past and present dates on creation
+    for invalid_date in (yesterday, today):
+        response = client.post(
+            "/api/tasks/",
+            json={**payload, "due_date": invalid_date.isoformat()},
+        )
+        assert response.status_code == 422
+
+    # Accept future date
+    created = client.post("/api/tasks/", json=payload)
+    assert created.status_code == 201
+
+    task_id = created.json()["id"]
+
+    # Reject past and present dates on update
+    for invalid_date in (yesterday, today):
+        response = client.patch(
+            f"/api/tasks/{task_id}",
+            json={"due_date": invalid_date.isoformat()},
+        )
+        assert response.status_code == 422
+
+    # Allow status-only updates
+    response = client.patch(
+        f"/api/tasks/{task_id}",
+        json={"status": "completed"},
+    )
+    assert response.status_code == 200

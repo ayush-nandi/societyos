@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator, FutureDate
 
 from app.models.maintenance_task import TaskPriority, TaskStatus
 
@@ -24,7 +24,7 @@ class MaintenanceTaskCreate(BaseModel):
     title: TaskTitle
     description: TaskDescription
     priority: TaskPriority = TaskPriority.NORMAL
-    due_date: date
+    due_date: FutureDate
     status: TaskStatus = TaskStatus.PENDING
 
 
@@ -49,7 +49,7 @@ class MaintenanceTaskUpdate(BaseModel):
     title: TaskTitle | None = None
     description: TaskDescription | None = None
     priority: TaskPriority | None = None
-    due_date: date | None = None
+    due_date: FutureDate | None = None
     status: TaskStatus | None = None
 
     @model_validator(mode="after")

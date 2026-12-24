@@ -23,6 +23,7 @@ from app.crud.flat_membership import (
     get_flat_memberships,
     list_memberships_by_flat,
     list_memberships_by_user,
+    update_flat_membership,
 )
 from app.crud.society import (
     create_society,
@@ -33,6 +34,7 @@ from app.crud.society import (
     update_society,
 )
 from app.crud.user import (
+    create_user,
     get_user,
     get_user_by_email,
     list_users,
@@ -44,6 +46,7 @@ __all__ = [
     "create_flat",
     "create_flat_membership",
     "create_society",
+    "create_user",
     "delete_block",
     "delete_flat",
     "delete_flat_membership",
@@ -68,6 +71,7 @@ __all__ = [
     "list_users",
     "update_block",
     "update_flat",
+    "update_flat_membership",
     "update_society",
     "update_user",
 ]

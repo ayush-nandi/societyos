@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Flat, FlatMembership, User
-from app.schemas import FlatMembershipCreate
+from app.schemas import FlatMembershipCreate, FlatMembershipUpdate
 
 from .base import commit_and_refresh, delete_and_commit, validate_pagination
 
@@ -24,6 +24,21 @@ def get_flat_membership(
     membership_id: int,
 ) -> FlatMembership | None:
     return db.get(FlatMembership, membership_id)
+
+
+def update_flat_membership(
+    db: Session,
+    membership_id: int,
+    membership: FlatMembershipUpdate,
+) -> FlatMembership | None:
+    """Update a membership type, or return None if the membership is missing."""
+    db_membership = get_flat_membership(db, membership_id)
+    if db_membership is None:
+        return None
+
+    for field, value in membership.model_dump(exclude_unset=True).items():
+        setattr(db_membership, field, value)
+    return commit_and_refresh(db, db_membership)
 
 
 def list_memberships_by_flat(

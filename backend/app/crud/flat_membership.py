@@ -15,12 +15,8 @@ def create_flat_membership(
     if db.get(Flat, membership.flat_id) is None or db.get(User, membership.user_id) is None:
         return None
     db_membership = FlatMembership(**membership.model_dump())
-    try:
-        db.add(db_membership)
-        return commit_and_refresh(db, db_membership)
-    except Exception:
-        db.rollback()
-        raise
+    db.add(db_membership)
+    return commit_and_refresh(db, db_membership)
 
 
 def get_flat_membership(

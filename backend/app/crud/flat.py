@@ -12,12 +12,8 @@ def create_flat(db: Session, flat: FlatCreate) -> Flat | None:
     if db.get(Block, flat.block_id) is None:
         return None
     db_flat = Flat(**flat.model_dump())
-    try:
-        db.add(db_flat)
-        return commit_and_refresh(db, db_flat)
-    except Exception:
-        db.rollback()
-        raise
+    db.add(db_flat)
+    return commit_and_refresh(db, db_flat)
 
 
 def get_flat(db: Session, flat_id: int) -> Flat | None:

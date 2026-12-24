@@ -1,7 +1,9 @@
+from unittest.mock import Mock
+
 from collections.abc import Iterator
 
 import pytest
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -12,25 +14,38 @@ from app.crud import (
     create_flat,
     create_flat_membership,
     create_society,
+    delete_block,
+    delete_flat,
     delete_society,
+    get_blocks,
+    get_flat_memberships,
+    get_flats,
+    get_societies,
     get_society,
     get_user,
     get_user_by_email,
     list_blocks,
     list_blocks_by_society,
     list_flats_by_block,
+    list_flats,
     list_memberships_by_flat,
     list_memberships_by_user,
     list_societies,
+    list_users,
     update_block,
     update_flat,
     update_society,
     update_user,
 )
+from app.crud.base import commit_and_refresh
 from app.database import Base
 from app.models import (
+    Block,
+    Flat,
+    FlatMembership,
     FlatStatus,
     MembershipType,
+    Society,
     User,
     UserRole,
 )
@@ -202,3 +217,135 @@ def test_membership_crud_missing_records_and_duplicate(db: Session) -> None:
     ) is None
     with pytest.raises(IntegrityError):
         create_flat_membership(db, payload)
+
+
+def test_delete_society_with_blocks_rolls_back_and_preserves_dependents(
+    db: Session,
+) -> None:
+    society = create_society(db, society_payload())
+    block = create_block(db, BlockCreate(name="A", society_id=society.id))
+    assert block is not None
+
+    with pytest.raises(IntegrityError):
+        delete_society(db, society.id)
+
+    db.expire_all()
+    assert db.get(Society, society.id) is not None
+    persisted_block = db.get(Block, block.id)
+    assert persisted_block is not None
+    assert persisted_block.society_id == society.id
+    assert db.scalar(select(1)) == 1
+
+
+def test_delete_block_with_flats_rolls_back_and_preserves_dependents(
+    db: Session,
+) -> None:
+    society = create_society(db, society_payload())
+    block = create_block(db, BlockCreate(name="A", society_id=society.id))
+    assert block is not None
+    flat = create_flat(db, FlatCreate(flat_number="101", block_id=block.id))
+    assert flat is not None
+
+    with pytest.raises(IntegrityError):
+        delete_block(db, block.id)
+
+    db.expire_all()
+    assert db.get(Block, block.id) is not None
+    persisted_flat = db.get(Flat, flat.id)
+    assert persisted_flat is not None
+    assert persisted_flat.block_id == block.id
+    assert db.scalar(select(1)) == 1
+
+
+def test_delete_flat_with_memberships_rolls_back_and_preserves_dependents(
+    db: Session,
+) -> None:
+    society = create_society(db, society_payload())
+    block = create_block(db, BlockCreate(name="A", society_id=society.id))
+    assert block is not None
+    flat = create_flat(db, FlatCreate(flat_number="101", block_id=block.id))
+    assert flat is not None
+    user = User(
+        full_name="A Resident",
+        email="resident@example.com",
+        hashed_password="test-only-not-a-credential",
+        role=UserRole.RESIDENT,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    membership = create_flat_membership(
+        db,
+        FlatMembershipCreate(
+            flat_id=flat.id,
+            user_id=user.id,
+            membership_type=MembershipType.OWNER,
+        ),
+    )
+    assert membership is not None
+
+    with pytest.raises(IntegrityError):
+        delete_flat(db, flat.id)
+
+    db.expire_all()
+    assert db.get(Flat, flat.id) is not None
+    persisted_membership = db.get(FlatMembership, membership.id)
+    assert persisted_membership is not None
+    assert persisted_membership.flat_id == flat.id
+    assert db.scalar(select(1)) == 1
+
+
+def test_refresh_failure_does_not_attempt_to_undo_committed_write(
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    society = Society(
+        name="Committed Society",
+        address="10 Garden Road",
+        city="Pune",
+        pincode="411001",
+    )
+    db.add(society)
+    rollback = Mock()
+    monkeypatch.setattr(db, "rollback", rollback)
+    monkeypatch.setattr(
+        db,
+        "refresh",
+        Mock(side_effect=RuntimeError("refresh failed")),
+    )
+
+    with pytest.raises(RuntimeError, match="refresh failed"):
+        commit_and_refresh(db, society)
+
+    rollback.assert_not_called()
+    assert db.scalar(
+        select(Society.id).where(Society.name == "Committed Society")
+    ) == society.id
+
+
+@pytest.mark.parametrize(
+    "list_function,args",
+    [
+        (list_societies, ()),
+        (get_societies, ()),
+        (list_blocks, ()),
+        (get_blocks, ()),
+        (list_blocks_by_society, (1,)),
+        (list_flats_by_block, (1,)),
+        (list_flats, ()),
+        (get_flats, ()),
+        (list_memberships_by_flat, (1,)),
+        (list_memberships_by_user, (1,)),
+        (get_flat_memberships, ()),
+        (list_users, ()),
+    ],
+)
+@pytest.mark.parametrize("pagination_parameter", ["skip", "limit"])
+def test_list_operations_reject_negative_pagination(
+    db: Session,
+    list_function,
+    args: tuple[object, ...],
+    pagination_parameter: str,
+) -> None:
+    with pytest.raises(ValueError, match=f"{pagination_parameter} must be non-negative"):
+        list_function(db, *args, **{pagination_parameter: -1})

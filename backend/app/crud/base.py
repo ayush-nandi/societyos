@@ -8,11 +8,11 @@ ModelT = TypeVar("ModelT")
 def commit_and_refresh(db: Session, instance: ModelT) -> ModelT:
     try:
         db.commit()
-        db.refresh(instance)
-        return instance
     except Exception:
         db.rollback()
         raise
+    db.refresh(instance)
+    return instance
 
 
 def delete_and_commit(db: Session, instance: ModelT) -> ModelT:

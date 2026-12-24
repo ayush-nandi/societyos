@@ -12,12 +12,8 @@ def create_block(db: Session, block: BlockCreate) -> Block | None:
     if db.get(Society, block.society_id) is None:
         return None
     db_block = Block(**block.model_dump())
-    try:
-        db.add(db_block)
-        return commit_and_refresh(db, db_block)
-    except Exception:
-        db.rollback()
-        raise
+    db.add(db_block)
+    return commit_and_refresh(db, db_block)
 
 
 def get_block(db: Session, block_id: int) -> Block | None:

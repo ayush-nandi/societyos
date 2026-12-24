@@ -10,12 +10,8 @@ from .base import commit_and_refresh, delete_and_commit, validate_pagination
 def create_society(db: Session, society: SocietyCreate) -> Society:
     """Create and return a society, committing a successful write."""
     db_society = Society(**society.model_dump())
-    try:
-        db.add(db_society)
-        return commit_and_refresh(db, db_society)
-    except Exception:
-        db.rollback()
-        raise
+    db.add(db_society)
+    return commit_and_refresh(db, db_society)
 
 
 def get_society(db: Session, society_id: int) -> Society | None:
